@@ -1,5 +1,7 @@
 package card
 
+const Zero = 5
+
 type Card struct {
 	Color Color
 	Value Value

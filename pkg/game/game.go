@@ -15,7 +15,10 @@ const (
 	NumOfPasses = 2
 )
 
-var ErrInvalidPlayersCount = errors.New(fmt.Sprintf("invalid players count, must be between %d and %d", MinPlayers, MaxPlayers))
+var (
+	ErrInvalidPlayersCount = errors.New(fmt.Sprintf("invalid players count, must be between %d and %d", MinPlayers, MaxPlayers))
+	ErrCallbackNotSet      = errors.New("a callback is not configured, please set it.")
+)
 
 type Game struct {
 	// filled by New()
@@ -26,9 +29,12 @@ type Game struct {
 	Pool [PoolSize]*card.Card
 
 	// used during the turn. reset after
-	currentPlayer int
-	pass          int
-	passPlayer    *player.Player // player who passed the final pass.
+	currentPlayerIdx int
+	passCount        int
+	passPlayerIdx    int // player who passed the final pass.
+
+	// callbacks
+	playerActionCb PlayerActionCallback
 }
 
 func New(playerNames []string) (*Game, error) {
@@ -50,42 +56,43 @@ func New(playerNames []string) (*Game, error) {
 	return result, nil
 }
 
-func (g *Game) Run() {
+func (g *Game) PlayerActionCallback(cb PlayerActionCallback) {
+	g.playerActionCb = cb
+}
+
+func (g *Game) Run() error {
+	if err := g.Validate(); err != nil {
+		return fmt.Errorf("game is not valid (ready to start): check if all callbacks are set: %w", err)
+	}
+
 	numberOfTurns := len(g.players)
-	for turn := 1; turn <= numberOfTurns; turn++ {
-		g.pass = 0
+	for turn := 0; turn < numberOfTurns; turn++ {
+		g.passCount = 0
 		if err := g.Shuffle(); err != nil {
-			fmt.Println("Error during shuffle:", err)
-			return
+			return err
 		}
+		g.currentPlayerIdx = turn
 		for {
-			currentPlayer := g.players[g.currentPlayer]
-			fmt.Printf(`Runda %d
-Karty Na Stole:
-%s%d Pass
+			currentPlayer := g.players[g.currentPlayerIdx]
 
-Ruch Gracza %s:
-%s`, turn, func() string {
-				var result string
-				for i := 1; i <= PoolSize; i++ {
-					result += fmt.Sprintf("%d: %s\n", i, g.Pool[i-1].String())
-				}
+			move, pass := g.playerActionCb(&currentPlayer, g.Pool)
+			if pass {
+				g.passCount++
+				g.passPlayerIdx = g.currentPlayerIdx
+			}
 
-				return result
-			}(), PoolSize+1,
-				currentPlayer.Name,
-				func() string {
-					result := ""
-					for i, c := range currentPlayer.Hand {
-						result += fmt.Sprintf("%d: %s\n", i+1, c.String())
-					}
+			fmt.Println(move)
 
-					return result
-				}(),
-			)
+			g.currentPlayerIdx++
+			if g.currentPlayerIdx >= len(g.players) {
+				g.currentPlayerIdx = 0
+			}
+
 			break
 		}
 	}
+
+	return nil
 }
 
 func (g *Game) Shuffle() error {
@@ -108,6 +115,14 @@ func (g *Game) Shuffle() error {
 		cardIdx := shuffleDeck[idx]
 		g.Pool[i] = &g.deck[cardIdx]
 		idx++
+	}
+
+	return nil
+}
+
+func (g *Game) Validate() error {
+	if g.playerActionCb == nil {
+		return fmt.Errorf("player action callback is not set: %w", ErrCallbackNotSet)
 	}
 
 	return nil
