@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 
+	"github.com/gucio321/zero/pkg/app"
 	"github.com/gucio321/zero/pkg/card"
 	"github.com/gucio321/zero/pkg/game"
 	"github.com/gucio321/zero/pkg/player"
@@ -20,6 +21,11 @@ func main() {
 	})
 
 	if err := g.Run(); err != nil {
+		panic(err)
+	}
+
+	a := app.New()
+	if err := a.Run(); err != nil {
 		panic(err)
 	}
 }
